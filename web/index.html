@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RM6 Studio — learning memory for AI agents</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --border: #2a3342;
+    --text: #e6edf3; --muted: #8b98a9; --accent: #4f9cf9; --accent2: #3fb68b;
+    --warn: #d29922; --danger: #f47067; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  header {
+    padding: 28px 20px 8px; max-width: 1080px; margin: 0 auto;
+  }
+  header h1 { margin: 0; font-size: 30px; letter-spacing: .5px; }
+  header h1 .mark { color: var(--accent); }
+  header p { color: var(--muted); margin: 6px 0 0; }
+  #stats {
+    display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 4px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 16px; min-width: 110px;
+  }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  main {
+    max-width: 1080px; margin: 0 auto; padding: 16px 20px 48px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  section {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px;
+  }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  label { display: block; color: var(--muted); font-size: 13px; margin: 10px 0 4px; }
+  input[type="text"], select, textarea {
+    width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+    font: inherit;
+  }
+  textarea { min-height: 92px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+    padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer;
+    margin-top: 14px;
+  }
+  button:hover { filter: brightness(1.12); }
+  button.ghost {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--border); font-weight: 500;
+  }
+  button.small { padding: 4px 10px; font-size: 13px; margin: 0 6px 0 0; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
+  .toolbar button { margin-top: 0; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  pre {
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; white-space: pre-wrap;
+    word-break: break-word; font-size: 13.5px; min-height: 64px;
+  }
+  .memory {
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 10px; background: var(--panel2);
+  }
+  .memory .text { margin: 4px 0 8px; }
+  .chip {
+    display: inline-block; font-size: 11.5px; font-weight: 600;
+    padding: 2px 8px; border-radius: 999px; margin-right: 6px;
+    background: #22304a; color: #9ec5fe; text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .chip.status-superseded, .chip.status-archived { background: #2c2c2c; color: #b5b5b5; }
+  .chip.status-quarantined { background: #4a2b22; color: #ffb59e; }
+  .chip.tag { background: #173a2e; color: #7ee2b8; text-transform: none; }
+  .bar {
+    height: 6px; background: #0a0e14; border-radius: 999px; overflow: hidden;
+    margin: 6px 0;
+  }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .empty { color: var(--muted); }
+  #notice { color: var(--accent2); min-height: 22px; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="mark">RM6</span> Studio</h1>
+  <p>Local-first learning memory for AI agents. Memories strengthen when recalled,
+     decay when unused, and are superseded — not deleted — when facts change.
+     Everything stays in your browser (localStorage).</p>
+  <div id="stats"></div>
+  <p id="notice" role="status"></p>
+</header>
+
+<main>
+  <section>
+    <h2>Remember</h2>
+    <label for="add-text">Memory text</label>
+    <input type="text" id="add-text" placeholder="User prefers dark mode in every app">
+    <div class="row">
+      <div>
+        <label for="add-type">Type</label>
+        <select id="add-type">
+          <option value="fact">fact</option>
+          <option value="preference">preference</option>
+          <option value="procedure">procedure</option>
+          <option value="episode">episode</option>
+        </select>
+      </div>
+      <div>
+        <label for="add-tags">Tags (comma separated)</label>
+        <input type="text" id="add-tags" placeholder="ui, style">
+      </div>
+    </div>
+    <label for="add-subject">Subject key (optional — a new value supersedes the old)</label>
+    <input type="text" id="add-subject" placeholder="project.stack">
+    <button id="add-btn">Remember</button>
+  </section>
+
+  <section>
+    <h2>Recall into a token budget</h2>
+    <label for="recall-query">Query</label>
+    <input type="text" id="recall-query" placeholder="how does the user like answers?">
+    <label for="recall-budget">Budget: <span id="budget-label">256</span> tokens</label>
+    <input type="range" id="recall-budget" min="32" max="1024" step="32" value="256">
+    <button id="recall-btn">Recall</button>
+    <pre id="pack">(the packed memory block will appear here)</pre>
+    <div id="recall-scores" class="meta"></div>
+  </section>
+
+  <section>
+    <h2>Learn from a transcript</h2>
+    <label for="learn-text">One statement per line — questions and secrets are skipped</label>
+    <textarea id="learn-text" placeholder="My name is Alex&#10;I prefer TypeScript&#10;We decided to ship on Friday&#10;What about caching?"></textarea>
+    <button id="learn-btn">Learn</button>
+  </section>
+
+  <section>
+    <h2>Housekeeping</h2>
+    <p class="meta">Consolidation merges near-duplicates and archives memories
+       that decayed without ever being recalled.</p>
+    <div class="toolbar">
+      <button id="consolidate-btn" class="ghost">Consolidate</button>
+      <button id="seed-btn" class="ghost">Load demo memories</button>
+      <button id="export-btn" class="ghost">Export Markdown</button>
+      <button id="clear-btn" class="ghost">Clear all</button>
+    </div>
+  </section>
+
+  <section class="wide">
+    <h2>Memories</h2>
+    <div id="memories"></div>
+  </section>
+</main>
+
+<!-- The core library, shared with the CLI and MCP server. Served from the
+     repo root by `rm6 serve`; the relative path also works from file://. -->
+<script src="../src/rm6.js"></script>
+<script>
+(function () {
+  'use strict';
+  var STORAGE_KEY = 'rm6-store-v1';
+  var store;
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    store = saved ? RM6.importJSON(saved) : RM6.createStore();
+  } catch (e) {
+    store = RM6.createStore();
+  }
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, RM6.exportJSON(store)); } catch (e) {}
+  }
+  function notice(msg) { $('notice').textContent = msg; }
+
+  function renderStats() {
+    var s = RM6.stats(store);
+    var box = $('stats');
+    box.textContent = '';
+    [
+      [s.total, 'memories'],
+      [s.active, 'active'],
+      [Math.round(s.avgStrength * 100) + '%', 'avg strength'],
+      [s.byStatus.superseded, 'superseded'],
+      [s.byStatus.archived, 'archived'],
+      [s.byStatus.quarantined, 'quarantined']
+    ].forEach(function (pair) {
+      var card = el('div', 'stat');
+      card.appendChild(el('b', null, String(pair[0])));
+      card.appendChild(el('span', null, pair[1]));
+      box.appendChild(card);
+    });
+  }
+
+  function renderMemories() {
+    var box = $('memories');
+    box.textContent = '';
+    if (!store.memories.length) {
+      box.appendChild(el('p', 'empty',
+        'No memories yet. Add one above, learn from a transcript, or load the demo set.'));
+      return;
+    }
+    var sorted = store.memories.slice().sort(function (a, b) {
+      return RM6.strength(b) - RM6.strength(a);
+    });
+    sorted.forEach(function (m) {
+      var card = el('div', 'memory');
+      var head = el('div');
+      head.appendChild(el('span', 'chip', m.type));
+      if (m.status !== 'active') {
+        head.appendChild(el('span', 'chip status-' + m.status, m.status));
+      }
+      m.tags.forEach(function (t) { head.appendChild(el('span', 'chip tag', t)); });
+      card.appendChild(head);
+      card.appendChild(el('p', 'text', m.text));
+
+      var pct = Math.round(RM6.strength(m) * 100);
+      var bar = el('div', 'bar');
+      var fill = el('div');
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      card.appendChild(bar);
+      card.appendChild(el('div', 'meta',
+        'strength ' + pct + '% · recalled ' + m.recallCount + '× · useful ' +
+        m.usefulCount + ' · wrong ' + m.wrongCount +
+        (m.subject ? ' · subject ' + m.subject : '') + ' · ' + m.id));
+
+      var actions = el('div');
+      actions.style.marginTop = '8px';
+      [['Useful', 'useful'], ['Wrong', 'wrong']].forEach(function (pair) {
+        var btn = el('button', 'small ghost', pair[0]);
+        btn.addEventListener('click', function () {
+          RM6.feedback(store, m.id, pair[1]);
+          persist(); render();
+          notice('Marked "' + pair[1] + '".');
+        });
+        actions.appendChild(btn);
+      });
+      var forgetBtn = el('button', 'small ghost', 'Forget');
+      forgetBtn.addEventListener('click', function () {
+        RM6.forget(store, m.id);
+        persist(); render();
+        notice('Forgotten.');
+      });
+      actions.appendChild(forgetBtn);
+      card.appendChild(actions);
+      box.appendChild(card);
+    });
+  }
+
+  function render() { renderStats(); renderMemories(); }
+
+  $('add-btn').addEventListener('click', function () {
+    var text = $('add-text').value.trim();
+    if (!text) { notice('Write a memory first.'); return; }
+    var result = RM6.remember(store, text, {
+      type: $('add-type').value,
+      tags: $('add-tags').value,
+      subject: $('add-subject').value.trim() || null
+    });
+    $('add-text').value = '';
+    persist(); render();
+    notice(result.merged
+      ? 'Near-duplicate — merged into the existing memory and strengthened it.'
+      : (result.redacted
+          ? 'Stored, with secret-looking text redacted.'
+          : 'Remembered.'));
+  });
+
+  $('recall-budget').addEventListener('input', function () {
+    $('budget-label').textContent = $('recall-budget').value;
+  });
+
+  $('recall-btn').addEventListener('click', function () {
+    var out = RM6.recall(store, $('recall-query').value, {
+      budgetTokens: Number($('recall-budget').value)
+    });
+    $('pack').textContent = out.pack;
+    $('recall-scores').textContent = out.results.length
+      ? out.results.map(function (r) {
+          return r.memory.id + ' score ' + r.score.toFixed(2) +
+            ' strength ' + Math.round(RM6.strength(r.memory) * 100) + '%';
+        }).join('  ·  ') + '  —  ~' + out.tokensUsed + ' tokens used'
+      : 'No active memory matched within the budget.';
+    persist(); render();
+  });
+
+  $('learn-btn').addEventListener('click', function () {
+    var added = RM6.learn(store, $('learn-text').value);
+    persist(); render();
+    notice(added.length
+      ? 'Learned ' + added.length + ' new memor' + (added.length === 1 ? 'y.' : 'ies.')
+      : 'Nothing matched the learning patterns (questions and secrets are skipped).');
+  });
+
+  $('consolidate-btn').addEventListener('click', function () {
+    var report = RM6.consolidate(store);
+    persist(); render();
+    notice('Consolidated: merged ' + report.merged + ', archived ' +
+      report.archived + ', ' + report.active + ' active remain.');
+  });
+
+  $('seed-btn').addEventListener('click', function () {
+    RM6.remember(store, 'User prefers concise answers with code first',
+      { type: 'preference', tags: ['style'], importance: 0.9 });
+    RM6.remember(store, 'The deploy pipeline runs on GitHub Actions',
+      { type: 'fact', tags: ['ci', 'deploy'], importance: 0.8 });
+    RM6.remember(store, 'Always run the test suite before tagging a release',
+      { type: 'procedure', tags: ['release'] });
+    RM6.remember(store, 'The project uses Postgres', { subject: 'project.stack' });
+    RM6.remember(store, 'The project uses SQLite', { subject: 'project.stack' });
+    persist(); render();
+    notice('Demo memories loaded (note the superseded stack fact).');
+  });
+
+  $('export-btn').addEventListener('click', function () {
+    var blob = new Blob([RM6.exportMarkdown(store)], { type: 'text/markdown' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'rm6-memories.md';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $('clear-btn').addEventListener('click', function () {
+    store = RM6.createStore();
+    persist(); render();
+    $('pack').textContent = '(the packed memory block will appear here)';
+    $('recall-scores').textContent = '';
+    notice('All memories cleared.');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
